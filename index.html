@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mapa de lagunas</title>
+<meta name="claude:search" content="Mapa a escala de lagunas de cultivo con el norte arriba, pensado para el celular. Se toca una laguna para ver su ficha con etapa, lote, peces, peso medio, biomasa y fechas, o se marca la posición propia para que proponga las lagunas más cercanas. Incluye un editor para agregar lagunas, corregir sus puntos y datos, e importar o exportar CSV y JSON. Parecido a un plano de finca o un mapa de estanques.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lagunas">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#e4ded2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e4ded2,#12181d);--ink:light-dark(#14202a,#e8ecef);--mute:light-dark(#55616b,#9aa7b1);
+--panel:light-dark(#ffffff,#1c252c);--line:light-dark(#cfc7b8,#2c3740);
+--w1:light-dark(#2d79a3,#3f8fbd);--w2:light-dark(#1f6d66,#2f9086);--acc:#d9480f;--dot:#1a73e8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 "Schibsted Grotesk",system-ui,-apple-system,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button.dan{color:#c0341d}
+input,select,textarea{font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:8px 10px;width:100%}
+textarea{font-family:ui-monospace,Menlo,monospace;font-size:15px}
+header{display:flex;gap:8px;align-items:center;padding:8px max(12px,env(safe-area-inset-left)) 8px max(12px,env(safe-area-inset-right));padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid var(--line);background:var(--bg)}
+header h1{font-size:19px;line-height:1.1;margin:0;font-weight:700;flex:none}
+header h1 small{display:block;font-size:13px;font-weight:400;color:var(--mute)}
+#q{flex:1;max-width:240px;margin-left:auto}
+main{position:relative;overflow:hidden}
+svg#map{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;display:block}
+.u{stroke:light-dark(#0e3c55,#0b2230);stroke-width:1.5;vector-effect:non-scaling-stroke;fill-opacity:.85}
+.u.prod{fill:var(--w1)}.u.repro{fill:var(--w2)}
+.u.sel{stroke:var(--acc);stroke-width:4}.u.near{stroke:var(--acc);stroke-dasharray:6 4;stroke-width:3}
+.lb{fill:#fff;stroke:rgba(0,0,0,.55);paint-order:stroke;font-weight:700;text-anchor:middle;pointer-events:none}
+.lb2{fill:#fff;stroke:rgba(0,0,0,.55);paint-order:stroke;text-anchor:middle;pointer-events:none}
+.acc{fill:var(--dot);fill-opacity:.15;stroke:var(--dot);stroke-opacity:.5;vector-effect:non-scaling-stroke}
+.me{fill:var(--dot);stroke:#fff;vector-effect:non-scaling-stroke;stroke-width:3}
+.me.man{fill:var(--acc)}
+#tools{position:absolute;right:max(10px,env(safe-area-inset-right));top:10px;display:flex;flex-direction:column;gap:8px}
+#tools button{width:48px;height:48px;padding:0;font-size:20px;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+#tools button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+#north{position:absolute;left:12px;top:12px;width:40px;pointer-events:none}
+#scale{position:absolute;left:12px;bottom:calc(14px + env(safe-area-inset-bottom));font-size:13px;pointer-events:none}
+#scale div{height:6px;border:2px solid var(--ink);border-top:0}
+#msg{position:absolute;left:50%;top:10px;transform:translateX(-50%);max-width:calc(100% - 140px);background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:10px;font-size:14px;display:none;text-align:center}
+#sheet{position:absolute;left:0;right:0;bottom:0;max-height:62%;overflow:auto;background:var(--panel);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:14px max(16px,env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));box-shadow:0 -6px 20px rgba(0,0,0,.18);display:none}
+#sheet.open{display:block}
+#sheet h2{font-size:34px;line-height:1.05;margin:0}
+.sub{color:var(--mute);font-size:15px;margin:2px 0 12px}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px 14px;margin:0}
+.facts div{border-top:1px solid var(--line);padding-top:6px}
+.facts dt{font-size:13px;color:var(--mute)}.facts dd{margin:0;font-size:19px;font-weight:700}
+.note{font-size:14px;color:var(--mute);margin:12px 0 0}
+.warn{color:#c0341d}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.x{position:absolute;right:12px;top:10px;width:44px;padding:0;border:0;background:none;font-size:24px}
+.near-list{list-style:none;margin:8px 0 0;padding:0}
+.near-list button{width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:8px;text-align:left}
+.near-list b{font-size:20px}
+#ed{position:fixed;inset:0;background:var(--bg);overflow:auto;display:none;z-index:5;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#ed.open{display:block}
+#ed .wrap{max-width:760px;margin:0 auto}
+#ed h2{font-size:30px;margin:4px 0 4px;line-height:1.1}
+#ed h3{font-size:19px;margin:22px 0 6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}
+#edlist{list-style:none;margin:8px 0 0;padding:0;max-height:260px;overflow:auto}
+#edlist li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:6px 0}
+#edlist li span{color:var(--mute);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+label{display:block;font-size:14px;color:var(--mute)}
+label input,label select,label textarea{margin-top:3px;color:var(--ink)}
+.hide{display:none!important}
+#prev{width:100%;height:200px;background:var(--bg);border-radius:10px;margin-top:8px}
+#empty{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);width:min(340px,calc(100% - 32px));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;text-align:center}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:10px;z-index:9;display:none;max-width:90%}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;place-items:center;z-index:10;padding:16px}
+.dlg.open{display:grid}
+.dlg div{background:var(--panel);border-radius:14px;padding:18px;max-width:420px}
+.small{font-size:14px;color:var(--mute)}
+@media(prefers-reduced-motion:no-preference){#sheet{transition:transform .15s}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Mapa de lagunas<small id="sitio">Hatchery Borbotón · piloto</small></h1>
+  <input id="q" type="search" list="codes" placeholder="Código, ej. 413" enterkeyhint="search" aria-label="Buscar laguna por código">
+  <datalist id="codes"></datalist>
+  <button id="bEd" aria-label="Abrir el editor de lagunas">Editar</button>
+</header>
+<main>
+  <svg id="map" role="img" aria-label="Plano a escala de las lagunas, norte arriba"></svg>
+  <svg id="north" viewBox="0 0 40 52" aria-hidden="true"><path d="M20 2 L32 34 L20 27 L8 34 Z" fill="currentColor"/><text x="20" y="50" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">N</text></svg>
+  <div id="scale"><span id="scaleT">50 m</span><div id="scaleB" style="width:80px"></div></div>
+  <div id="tools">
+    <button id="bGps" title="Usar el GPS del teléfono" aria-label="Usar el GPS del teléfono">◎</button>
+    <button id="bMark" title="Marcar dónde estoy tocando el plano" aria-label="Marcar dónde estoy tocando el plano">✛</button>
+    <button id="bFit" title="Ver todas" aria-label="Ver todas las lagunas">⤢</button>
+    <button id="bIn" aria-label="Acercar">+</button>
+    <button id="bOut" aria-label="Alejar">−</button>
+  </div>
+  <div id="msg" role="status"></div>
+  <div id="empty" class="hide"><p><b>Todavía no hay lagunas en este teléfono.</b></p><p class="small">Abre el editor e importa el respaldo JSON o un CSV de puntos que te haya pasado tu equipo.</p><button id="bEmpty" class="pri">Importar lagunas</button></div>
+  <section id="sheet" aria-live="polite"></section>
+</main>
+
+<section id="ed" aria-label="Editor de lagunas">
+ <div class="wrap">
+  <div class="row" style="justify-content:space-between;align-items:center;margin:0">
+    <h2>Editor de lagunas</h2>
+    <button id="bEdClose">Volver al plano</button>
+  </div>
+  <p class="small">Los cambios se guardan en este teléfono. Para pasarlos a otro teléfono o a la computadora, copia el respaldo JSON abajo y pégalo en “Importar” del otro equipo.</p>
+
+  <div class="card">
+    <div class="row" style="margin:0">
+      <input id="edq" type="search" placeholder="Buscar en la lista" aria-label="Buscar en la lista" style="flex:1;width:auto">
+      <button id="bNew" class="pri">Nueva laguna</button>
+      <button id="bUndo" disabled>Deshacer</button>
+    </div>
+    <ul id="edlist"></ul>
+  </div>
+
+  <form id="frm" class="card hide" autocomplete="off">
+    <h3 id="frmT" style="margin-top:0">Laguna</h3>
+    <div class="grid">
+      <label>Código<input id="f-codigo" required></label>
+      <label>Sitio<input id="f-sitio"></label>
+      <label>Clase<select id="f-clase"><option value="laguna">Laguna</option><option value="tanque">Tanque</option><option value="jaula">Jaula</option></select></label>
+      <label>Tipo<select id="f-tipo"><option value="produccion">Producción</option><option value="reproductores">Reproductores</option></select></label>
+      <label>Etapa<input id="f-etapa"></label>
+      <label>Código de lote<input id="f-lote"></label>
+      <label>Peces<input id="f-peces" inputmode="numeric"></label>
+      <label class="rep">Machos<input id="f-machos" inputmode="numeric"></label>
+      <label class="rep">Hembras<input id="f-hembras" inputmode="numeric"></label>
+      <label>Peso medio (g)<input id="f-peso" inputmode="decimal"></label>
+      <label>Biomasa (kg)<input id="f-biomasa" inputmode="decimal" placeholder="Se calcula si lo dejas vacío"></label>
+      <label>Fecha de inicio<input id="f-inicio" type="date"></label>
+      <label>Edad (días)<input id="f-edad" inputmode="numeric"></label>
+      <label>Días en tanque<input id="f-dias" inputmode="numeric"></label>
+      <label>Datos al<input id="f-datosal" type="date"></label>
+    </div>
+    <label style="margin-top:10px">Nota<input id="f-nota"></label>
+    <h3>Puntos del contorno</h3>
+    <p class="small">Un punto por línea: latitud, longitud (longitud negativa = Oeste). Pon los puntos en orden alrededor de la laguna; puedes poner todos los que necesite una forma irregular.</p>
+    <textarea id="f-puntos" rows="7" placeholder="15.12345, -87.12345"></textarea>
+    <div class="row">
+      <button type="button" id="bAddGps">Agregar mi punto GPS</button>
+      <button type="button" id="bSort">Ordenar puntos</button>
+    </div>
+    <p id="geoInfo" class="small"></p>
+    <svg id="prev" aria-label="Vista previa del contorno"></svg>
+    <div class="row">
+      <button type="submit" class="pri">Guardar</button>
+      <button type="button" id="bCancel">Cancelar</button>
+      <button type="button" id="bDel" class="dan">Eliminar</button>
+    </div>
+  </form>
+
+  <h3>Importar</h3>
+  <div class="card">
+    <p class="small" style="margin-top:0">Pega o elige un archivo. Acepta: el respaldo JSON de esta app; un CSV de puntos con columnas laguna, esquina, lat, lon; o un CSV de datos como el export de AquaManager (laguna, etapa, lote, peces, peso_medio_g, biomasa_kg, fecha_inicio, edad_dias, dias_en_tanque, y si quieres tipo, machos, hembras). Las lagunas que ya existen se actualizan y las nuevas se crean.</p>
+    <input id="fileIn" type="file" accept=".csv,.json,.txt,text/csv,application/json" aria-label="Elegir archivo para importar">
+    <textarea id="impTxt" rows="5" style="margin-top:8px" placeholder="Pega aquí el CSV o el JSON" aria-label="Texto para importar"></textarea>
+    <div class="row"><button id="bImp" class="pri">Importar</button></div>
+  </div>
+
+  <h3>Exportar y respaldo</h3>
+  <div class="card">
+    <div class="row" style="margin-top:0">
+      <button id="bExJson">Copiar respaldo JSON</button>
+      <button id="bExPts">Copiar puntos CSV</button>
+      <button id="bExDat">Copiar datos CSV</button>
+      <button id="bDown" class="hide">Descargar respaldo</button>
+    </div>
+    <textarea id="exTxt" rows="5" style="margin-top:8px" readonly aria-label="Texto exportado"></textarea>
+    <div class="row"><button id="bReset" class="dan">Volver a los datos del piloto</button></div>
+  </div>
+ </div>
+</section>
+
+<div class="dlg" id="dlg"><div><p id="dlgT"></p><div class="row" style="padding:0;background:none"><button id="dlgOk" class="pri">Sí</button><button id="dlgNo">Cancelar</button></div></div></div>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const KEY = "mapaLagunas.v1";
+const SEED = {version:1, unidades:[]}; // sin datos: cada teléfono importa los suyos
+
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const NS = "http://www.w3.org/2000/svg";
+const MES = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+const fmtN = (n, d=0) => (n===null||n===undefined||n===""||isNaN(+n)) ? "—" : (+n).toLocaleString("es-HN",{maximumFractionDigits:d,minimumFractionDigits:0});
+const fmtD = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s||""); return m ? `${+m[3]} ${MES[+m[2]-1]} ${m[1]}` : "—"; };
+const num = v => { if (v===undefined||v===null) return null; const t = String(v).trim().replace(/\s/g,"").replace(/,(?=\d{3}\b)/g,""); if (t==="") return null; const n = Number(t.replace(",", ".")); return isNaN(n) ? null : n; };
+
+// ---------- datos ----------
+let D, undo = [];
+function load(){
+  try { const t = localStorage.getItem(KEY); if (t) { const o = JSON.parse(t); if (o && Array.isArray(o.unidades)) return o; } } catch(e) {}
+  return JSON.parse(JSON.stringify(SEED));
+}
+let canStore = true;
+function save(){
+  try { localStorage.setItem(KEY, JSON.stringify(D)); canStore = true; }
+  catch(e){ canStore = false; toast("Este navegador no dejó guardar. Copia el respaldo JSON para no perder cambios."); }
+}
+function pushUndo(){ undo.push(JSON.stringify(D)); if (undo.length>20) undo.shift(); $("bUndo").disabled = false; }
+D = load();
+
+// ---------- geometría (metros locales) ----------
+let O = null; // origen
+function setOrigin(){
+  const all = D.unidades.flatMap(u => u.puntos||[]);
+  if (!all.length) { O = {lat:15, lon:-87}; return; }
+  O = {lat: all.reduce((a,p)=>a+p[0],0)/all.length, lon: all.reduce((a,p)=>a+p[1],0)/all.length};
+}
+const KX = () => 111320*Math.cos(O.lat*Math.PI/180), KY = 110574;
+const toXY = (lat,lon) => [ (lon-O.lon)*KX(), -(lat-O.lat)*KY ]; // y hacia abajo = sur, norte arriba
+const fromXY = (x,y) => [ O.lat - y/KY, O.lon + x/KX() ];
+function areaM2(pts){ if (!pts||pts.length<3) return 0; const q = pts.map(p=>toXY(p[0],p[1])); let a=0; for (let i=0;i<q.length;i++){ const [x1,y1]=q[i],[x2,y2]=q[(i+1)%q.length]; a+=x1*y2-x2*y1; } return Math.abs(a)/2; }
+function centroid(q){ let a=0,cx=0,cy=0; for (let i=0;i<q.length;i++){ const [x1,y1]=q[i],[x2,y2]=q[(i+1)%q.length]; const f=x1*y2-x2*y1; a+=f; cx+=(x1+x2)*f; cy+=(y1+y2)*f; } if (Math.abs(a)<1e-9){ return [q.reduce((s,p)=>s+p[0],0)/q.length, q.reduce((s,p)=>s+p[1],0)/q.length]; } return [cx/(3*a), cy/(3*a)]; }
+function inside(x,y,q){ let c=false; for (let i=0,j=q.length-1;i<q.length;j=i++){ const [xi,yi]=q[i],[xj,yj]=q[j]; if (((yi>y)!==(yj>y)) && (x < (xj-xi)*(y-yi)/(yj-yi)+xi)) c=!c; } return c; }
+function segDist(px,py,a,b){ const dx=b[0]-a[0], dy=b[1]-a[1]; const L=dx*dx+dy*dy; let t = L? ((px-a[0])*dx+(py-a[1])*dy)/L : 0; t=Math.max(0,Math.min(1,t)); const x=a[0]+t*dx, y=a[1]+t*dy; return Math.hypot(px-x,py-y); }
+function distTo(x,y,q){ if (q.length>=3 && inside(x,y,q)) return 0; let d=Infinity; for (let i=0;i<q.length;i++) d=Math.min(d, segDist(x,y,q[i],q[(i+1)%q.length])); return d; }
+function crosses(q){ const n=q.length; if (n<4) return false; const ccw=(a,b,c)=>(c[1]-a[1])*(b[0]-a[0])>(b[1]-a[1])*(c[0]-a[0]); const inter=(a,b,c,d)=>ccw(a,c,d)!==ccw(b,c,d)&&ccw(a,b,c)!==ccw(a,b,d); for (let i=0;i<n;i++) for (let j=i+2;j<n;j++){ if (i===0&&j===n-1) continue; if (inter(q[i],q[(i+1)%n],q[j],q[(j+1)%n])) return true; } return false; }
+function sortPts(pts){ const q=pts.map(p=>toXY(p[0],p[1])); const cx=q.reduce((s,p)=>s+p[0],0)/q.length, cy=q.reduce((s,p)=>s+p[1],0)/q.length; return pts.map((p,i)=>({p,a:Math.atan2(q[i][1]-cy,q[i][0]-cx)})).sort((a,b)=>a.a-b.a).map(o=>o.p); }
+
+// ---------- mapa ----------
+const svg = $("map");
+let vb = {x:0,y:0,w:100,h:100}, sel = null, near = [], me = null, markMode = false;
+function geomOf(u){ return (u.puntos||[]).map(p=>toXY(p[0],p[1])); }
+function bbox(list){ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity; list.forEach(([x,y])=>{x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}); return {x0,y0,x1,y1}; }
+function fitTo(pts, pad=0.15){
+  if (!pts.length) return;
+  const b = bbox(pts), W = svg.clientWidth||360, H = svg.clientHeight||500;
+  let w = Math.max(b.x1-b.x0, 40), h = Math.max(b.y1-b.y0, 40);
+  w*=1+2*pad; h*=1+2*pad;
+  const top = $("sheet").classList.contains("open") ? Math.max(.3, 1 - ($("sheet").offsetHeight||H*.55)/H) : 1; // dejar el contenido arriba de la ficha
+  const r = W/(H*top); if (w/h < r) w = h*r; else h = w/r;
+  vb = {x:(b.x0+b.x1)/2-w/2, y:(b.y0+b.y1)/2-h/2, w, h:h/top}; draw();
+}
+const fitAll = () => fitTo(D.unidades.flatMap(geomOf));
+function k(){ return vb.w/(svg.clientWidth||360); } // metros por px
+function draw(){
+  svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  const K = k(); let s = "";
+  for (const u of D.unidades){
+    const q = geomOf(u); if (q.length<3) continue;
+    const cls = `u ${u.tipo==="reproductores"?"repro":"prod"}${sel===u.id?" sel":""}${near.some(n=>n.id===u.id)&&sel!==u.id?" near":""}`;
+    s += `<polygon data-id="${esc(u.id)}" class="${cls}" points="${q.map(p=>p[0].toFixed(2)+","+p[1].toFixed(2)).join(" ")}"/>`;
+  }
+  for (const u of D.unidades){
+    const q = geomOf(u); if (q.length<3) continue;
+    const [cx,cy] = centroid(q), fs = 15*K, a = areaM2(u.puntos);
+    const big = (bbox(q).x1-bbox(q).x0)/K > 70;
+    s += `<text class="lb" x="${cx}" y="${cy}" font-size="${fs}" stroke-width="${3*K}">${esc(u.codigo)}</text>`;
+    if (big) s += `<text class="lb2" x="${cx}" y="${cy+fs*1.15}" font-size="${12*K}" stroke-width="${3*K}">${fmtN(Math.round(a/10)*10)} m²</text>`;
+  }
+  if (me){
+    if (me.acc) s += `<circle class="acc" cx="${me.x}" cy="${me.y}" r="${me.acc}"/>`;
+    s += `<circle class="me${me.src==="manual"?" man":""}" cx="${me.x}" cy="${me.y}" r="${8*K}"/>`;
+  }
+  svg.innerHTML = s;
+  $("empty").classList.toggle("hide", D.unidades.some(u=>(u.puntos||[]).length>=3));
+  // escala
+  const target = 90*K, steps=[5,10,20,25,50,100,200,250,500,1000,2000,5000]; let m = steps[0]; for (const st of steps) if (st<=target) m=st;
+  $("scaleB").style.width = (m/K)+"px"; $("scaleT").textContent = m>=1000 ? (m/1000)+" km" : m+" m";
+}
+function zoomAt(f, px, py){ // px,py en coords de pantalla del svg
+  const W = svg.clientWidth, H = svg.clientHeight; if (px===undefined){ px=W/2; py=H/2; }
+  const mx = vb.x + px/W*vb.w, my = vb.y + py/H*vb.h;
+  const nw = Math.min(Math.max(vb.w*f, 15), 20000), r = nw/vb.w;
+  vb = {x: mx-(mx-vb.x)*r, y: my-(my-vb.y)*r, w: nw, h: vb.h*r}; draw();
+}
+function scrToM(cx, cy){ const r = svg.getBoundingClientRect(); return [vb.x + (cx-r.left)/r.width*vb.w, vb.y + (cy-r.top)/r.height*vb.h]; }
+
+// gestos: arrastrar, pellizcar, tocar
+const P = new Map(); let g = null;
+svg.addEventListener("pointerdown", e => { svg.setPointerCapture(e.pointerId); P.set(e.pointerId,{x:e.clientX,y:e.clientY}); g = {moved:false, sx:e.clientX, sy:e.clientY, vb:{...vb}, d0:null, multi:P.size>1}; if (P.size===2){ const [a,b]=[...P.values()]; g.d0=Math.hypot(a.x-b.x,a.y-b.y); g.mid=[(a.x+b.x)/2,(a.y+b.y)/2]; } });
+svg.addEventListener("pointermove", e => {
+  if (!P.has(e.pointerId) || !g) return; P.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const r = svg.getBoundingClientRect();
+  if (P.size===2 && g.d0){ const [a,b]=[...P.values()]; const d=Math.hypot(a.x-b.x,a.y-b.y); if (d<1) return; g.moved=true; vb={...g.vb}; zoomAt(g.d0/d, g.mid[0]-r.left, g.mid[1]-r.top); return; }
+  if (P.size===1 && !g.multi){ const dx=e.clientX-g.sx, dy=e.clientY-g.sy; if (!g.moved && Math.hypot(dx,dy)<7) return; g.moved=true; vb={...g.vb, x:g.vb.x-dx*g.vb.w/r.width, y:g.vb.y-dy*g.vb.h/r.height}; draw(); }
+});
+function end(e){ if (!P.has(e.pointerId)) return; P.delete(e.pointerId); if (g && !g.moved && !g.multi && P.size===0 && e.type==="pointerup") tap(e.clientX,e.clientY); if (P.size===0) g=null; else if (g){ g.multi=true; } }
+svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
+svg.addEventListener("wheel", e => { e.preventDefault(); const r=svg.getBoundingClientRect(); zoomAt(e.deltaY>0?1.15:1/1.15, e.clientX-r.left, e.clientY-r.top); }, {passive:false});
+
+function hit(x,y){ for (const u of D.unidades){ const q=geomOf(u); if (q.length>=3 && inside(x,y,q)) return u; } return null; }
+function tap(cx,cy){
+  const [x,y] = scrToM(cx,cy);
+  if (markMode){ setMe(x,y,0,"manual"); setMark(false); return; }
+  const u = hit(x,y);
+  if (u) openFicha(u.id); else if (!me) closeSheet();
+}
+
+// ---------- ubicación ----------
+let watchId = null;
+function setMe(x,y,acc,src){ me={x,y,acc,src}; propose(); }
+function propose(){
+  if (!me) return;
+  const list = D.unidades.filter(u=>(u.puntos||[]).length>=3).map(u=>({id:u.id, d:distTo(me.x,me.y,geomOf(u))})).sort((a,b)=>a.d-b.d).slice(0,3);
+  near = list; sel = null; draw(); showNear();
+}
+function showNear(){
+  if (!near.length){ $("sheet").innerHTML = `<button class="x" id="sx" aria-label="Cerrar">×</button><p>No hay lagunas con plano todavía.</p>`; openSheet(); return; }
+  const src = me.src==="gps" ? `GPS, precisión ±${fmtN(me.acc)} m` : "Punto marcado en el plano";
+  const far = near[0].d > 500 ? `<p class="note warn">Estás a ${fmtN(near[0].d/1000,1)} km de la laguna más cercana del plano.</p>` : "";
+  $("sheet").innerHTML = `<button class="x" id="sx" aria-label="Cerrar">×</button><h2 style="font-size:26px">¿En cuál estás?</h2><p class="sub">${esc(src)}. Toca la laguna para ver su ficha.</p>${far}
+   <ul class="near-list">${near.map((n,i)=>{ const u=D.unidades.find(z=>z.id===n.id); return `<li><button data-open="${esc(u.id)}"${i===0?' class="pri"':''}><b>${esc(u.codigo)}</b><span>${n.d<1?"Estás dentro":"a "+fmtN(Math.round(n.d))+" m"}</span></button></li>`; }).join("")}</ul>`;
+  openSheet();
+}
+function gps(){
+  if (watchId!==null){ navigator.geolocation.clearWatch(watchId); watchId=null; $("bGps").classList.remove("on"); flash("GPS apagado"); return; }
+  if (!("geolocation" in navigator)){ noGps(); return; }
+  flash("Buscando tu ubicación…", 8000);
+  let first = true;
+  try {
+    watchId = navigator.geolocation.watchPosition(p => {
+      $("bGps").classList.add("on");
+      const [x,y] = toXY(p.coords.latitude, p.coords.longitude);
+      me = {x,y,acc:Math.round(p.coords.accuracy||0),src:"gps"};
+      propose();
+      if (first){ first=false; hideMsg(); fitTo([...near.flatMap(n=>geomOf(D.unidades.find(u=>u.id===n.id))), [x,y]], .2); }
+    }, err => { if (watchId!==null) { navigator.geolocation.clearWatch(watchId); watchId=null; } $("bGps").classList.remove("on"); noGps(err); }, {enableHighAccuracy:true, maximumAge:3000, timeout:20000});
+  } catch(e){ watchId=null; noGps(); }
+}
+function noGps(err){
+  const t = err && err.code===3 ? "El GPS no respondió a tiempo." : "Aquí no se puede usar el GPS del teléfono.";
+  flash(t+" Toca ✛ y luego toca en el plano dónde estás.", 7000);
+}
+function setMark(on){ markMode=on; $("bMark").classList.toggle("on",on); if (on) flash("Toca en el plano el punto donde estás", 6000); else hideMsg(); }
+
+// ---------- ficha ----------
+function openFicha(id){
+  const u = D.unidades.find(z=>z.id===id); if (!u) return;
+  sel = id; draw();
+  const f = u.ficha||{}, rep = u.tipo==="reproductores";
+  const facts = [["Etapa",esc(f.etapa||"—")],["Código de lote",esc(f.lote||"—")],["Peces",fmtN(f.peces)]];
+  if (rep) facts.push(["Machos",fmtN(f.machos)],["Hembras",fmtN(f.hembras)]);
+  facts.push(["Peso medio",f.peso!=null&&f.peso!==""?fmtN(f.peso,2)+" g":"—"],["Biomasa",f.biomasa!=null&&f.biomasa!==""?fmtN(f.biomasa,2)+" kg":"—"],["Fecha de inicio",fmtD(f.inicio)],["Edad",f.edad!=null&&f.edad!==""?fmtN(f.edad)+" días":"—"],["Días en tanque",f.dias!=null&&f.dias!==""?fmtN(f.dias):"—"],["Área",(u.puntos||[]).length>=3?fmtN(Math.round(areaM2(u.puntos)/10)*10)+" m²":"Sin plano"]);
+  const cl = {laguna:"Laguna",tanque:"Tanque",jaula:"Jaula"}[u.clase]||"Laguna";
+  $("sheet").innerHTML = `<button class="x" id="sx" aria-label="Cerrar">×</button>
+   <h2>${esc(cl)} ${esc(u.codigo)}</h2>
+   <p class="sub">${rep?"Reproductores":"Producción"} · ${esc(u.sitio||"")}</p>
+   <dl class="facts">${facts.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl>
+   <p class="note">Datos de AquaManager al ${esc(fmtD(f.datosal))}.${u.nota?` <span class="warn">${esc(u.nota)}</span>`:""}</p>
+   <div class="row">${near.length?`<button data-near="1">Ver las cercanas</button>`:""}<button data-edit="${esc(u.id)}">Editar esta laguna</button></div>`;
+  openSheet();
+}
+function openSheet(){ $("sheet").classList.add("open"); }
+function closeSheet(){ $("sheet").classList.remove("open"); sel=null; draw(); }
+$("sheet").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id==="sx"){ near=[]; me = (watchId!==null)?me:null; closeSheet(); }
+  else if (b.dataset.open) { const u=D.unidades.find(z=>z.id===b.dataset.open); openFicha(b.dataset.open); if (u) fitTo(geomOf(u).concat(me?[[me.x,me.y]]:[]), .35); }
+  else if (b.dataset.near) showNear();
+  else if (b.dataset.edit) { openEd(); editUnit(b.dataset.edit); }
+});
+
+// ---------- buscar ----------
+function refreshCodes(){ $("codes").innerHTML = D.unidades.map(u=>`<option value="${esc(u.codigo)}">`).join(""); }
+function find(q){ q=String(q).trim().toLowerCase(); if (!q) return; const u = D.unidades.find(z=>z.codigo.toLowerCase()===q) || D.unidades.find(z=>z.codigo.toLowerCase().startsWith(q)); if (!u){ flash(`No encontré la laguna ${q}`); return; } openFicha(u.id); if ((u.puntos||[]).length>=3) fitTo(geomOf(u), .8); }
+$("q").addEventListener("keydown", e => { if (e.key==="Enter"){ find(e.target.value); e.target.blur(); } });
+$("q").addEventListener("change", e => find(e.target.value));
+
+// ---------- mensajes ----------
+let mt; function flash(t, ms=3500){ const m=$("msg"); m.textContent=t; m.style.display="block"; clearTimeout(mt); mt=setTimeout(hideMsg, ms); }
+function hideMsg(){ $("msg").style.display="none"; }
+let tt; function toast(t){ const m=$("toast"); m.textContent=t; m.style.display="block"; clearTimeout(tt); tt=setTimeout(()=>m.style.display="none",3500); }
+function ask(t){ return new Promise(res=>{ $("dlgT").textContent=t; $("dlg").classList.add("open"); const done=v=>{ $("dlg").classList.remove("open"); $("dlgOk").onclick=$("dlgNo").onclick=null; res(v); }; $("dlgOk").onclick=()=>done(true); $("dlgNo").onclick=()=>done(false); }); }
+
+// ---------- editor ----------
+let editId = null;
+const F = ["codigo","sitio","clase","tipo","etapa","lote","peces","machos","hembras","peso","biomasa","inicio","edad","dias","datosal","nota","puntos"];
+function openEd(){ $("ed").classList.add("open"); renderList(); }
+function closeEd(){ $("ed").classList.remove("open"); }
+function renderList(){
+  const q = $("edq").value.trim().toLowerCase();
+  const list = D.unidades.filter(u=>!q || u.codigo.toLowerCase().includes(q) || (u.sitio||"").toLowerCase().includes(q)).sort((a,b)=>a.codigo.localeCompare(b.codigo,"es",{numeric:true}));
+  $("edlist").innerHTML = list.map(u=>`<li><div><b>${esc(u.codigo)}</b> <span>${u.tipo==="reproductores"?"Reproductores":"Producción"} · ${(u.puntos||[]).length} puntos${(u.puntos||[]).length>=3?" · "+fmtN(Math.round(areaM2(u.puntos)/10)*10)+" m²":" · sin plano"}</span></div><button data-e="${esc(u.id)}">Editar</button></li>`).join("") || `<li><span>No hay lagunas que coincidan.</span></li>`;
+}
+$("edlist").addEventListener("click", e => { const b=e.target.closest("button[data-e]"); if (b) editUnit(b.dataset.e); });
+$("edq").addEventListener("input", renderList);
+function ptsToText(p){ return (p||[]).map(x=>`${x[0]}, ${x[1]}`).join("\n"); }
+function textToPts(t){ const out=[], bad=[]; t.split(/\n/).forEach((l,i)=>{ l=l.trim(); if(!l) return; const m=l.match(/-?\d+(?:\.\d+)?/g); if (m&&m.length>=2){ let a=+m[0], b=+m[1]; if (Math.abs(a)>Math.abs(b)) [a,b]=[b,a]; out.push([a,b]); } else bad.push(i+1); }); return {out,bad}; }
+function editUnit(id){
+  const u = id ? D.unidades.find(z=>z.id===id) : null; editId = u?u.id:null;
+  const f = u?.ficha||{};
+  const v = {codigo:u?.codigo||"", sitio:u?.sitio||"Hatchery Borbotón", clase:u?.clase||"laguna", tipo:u?.tipo||"produccion", etapa:f.etapa||"", lote:f.lote||"", peces:f.peces??"", machos:f.machos??"", hembras:f.hembras??"", peso:f.peso??"", biomasa:f.biomasa??"", inicio:f.inicio||"", edad:f.edad??"", dias:f.dias??"", datosal:f.datosal||"", nota:u?.nota||"", puntos:ptsToText(u?.puntos)};
+  F.forEach(n=>$("f-"+n).value = v[n]);
+  $("frmT").textContent = u ? `Laguna ${u.codigo}` : "Nueva laguna";
+  $("bDel").classList.toggle("hide", !u);
+  $("frm").classList.remove("hide"); repVis(); preview();
+  $("frm").scrollIntoView?.({block:"start"});
+}
+function repVis(){ document.querySelectorAll(".rep").forEach(l=>l.classList.toggle("hide", $("f-tipo").value!=="reproductores")); }
+$("f-tipo").addEventListener("change", repVis);
+$("f-puntos").addEventListener("input", preview);
+function preview(){
+  const {out,bad} = textToPts($("f-puntos").value), pv=$("prev");
+  let info = `${out.length} puntos`;
+  if (out.length>=3){
+    const q = out.map(p=>toXY(p[0],p[1])); const b=bbox(q); const w=Math.max(b.x1-b.x0,10), h=Math.max(b.y1-b.y0,10), pad=Math.max(w,h)*.15;
+    pv.setAttribute("viewBox", `${b.x0-pad} ${b.y0-pad} ${w+2*pad} ${h+2*pad}`);
+    const K = (w+2*pad)/(pv.clientWidth||300), Kh=(h+2*pad)/(pv.clientHeight||200), kk=Math.max(K,Kh);
+    pv.innerHTML = `<polygon class="u prod" points="${q.map(p=>p.join(",")).join(" ")}"/>` + q.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="${5*kk}" fill="var(--acc)"/><text x="${p[0]+8*kk}" y="${p[1]-6*kk}" font-size="${13*kk}" fill="currentColor">${i+1}</text>`).join("");
+    info += ` · área ${fmtN(Math.round(areaM2(out)))} m²`;
+    if (crosses(q)) info += ` · <span class="warn">los lados se cruzan: revisa el orden o toca “Ordenar puntos”</span>`;
+  } else { pv.innerHTML = ""; info += " · hacen falta al menos 3 para dibujarla"; }
+  if (bad.length) info += ` · <span class="warn">no entendí la línea ${bad.join(", ")}</span>`;
+  $("geoInfo").innerHTML = info;
+}
+$("bSort").addEventListener("click", () => { const {out} = textToPts($("f-puntos").value); if (out.length<3) return; $("f-puntos").value = ptsToText(sortPts(out)); preview(); });
+$("bAddGps").addEventListener("click", () => {
+  if (!("geolocation" in navigator)) { toast("Aquí no se puede usar el GPS. Escribe el punto a mano."); return; }
+  toast("Leyendo el GPS…");
+  try { navigator.geolocation.getCurrentPosition(p => { const t=$("f-puntos"); t.value = (t.value.trim()?t.value.trim()+"\n":"") + `${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`; preview(); toast(`Punto agregado, precisión ±${Math.round(p.coords.accuracy)} m`); }, () => toast("Aquí no se puede usar el GPS. Escribe el punto a mano."), {enableHighAccuracy:true, timeout:20000, maximumAge:0}); }
+  catch(e){ toast("Aquí no se puede usar el GPS. Escribe el punto a mano."); }
+});
+$("frm").addEventListener("submit", e => {
+  e.preventDefault();
+  const v = Object.fromEntries(F.map(n=>[n,$("f-"+n).value]));
+  const codigo = v.codigo.trim(); if (!codigo){ toast("Falta el código"); return; }
+  const dup = D.unidades.find(u=>u.codigo.toLowerCase()===codigo.toLowerCase() && u.id!==editId);
+  if (dup){ toast(`Ya existe la laguna ${codigo}`); return; }
+  const {out,bad} = textToPts(v.puntos); if (bad.length){ toast(`Revisa la línea ${bad.join(", ")} de los puntos`); return; }
+  const peces=num(v.peces), peso=num(v.peso); let biomasa=num(v.biomasa); if (biomasa===null && peces!==null && peso!==null) biomasa=Math.round(peces*peso/10)/100;
+  const ficha = {etapa:v.etapa.trim(), lote:v.lote.trim(), peces, peso, biomasa, inicio:v.inicio, edad:num(v.edad), dias:num(v.dias), datosal:v.datosal};
+  if (v.tipo==="reproductores"){ ficha.machos=num(v.machos); ficha.hembras=num(v.hembras); }
+  pushUndo();
+  const base = editId ? D.unidades.find(u=>u.id===editId) : null;
+  const u = {id: base?base.id:"u"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), codigo, sitio:v.sitio.trim(), clase:v.clase, tipo:v.tipo, puntos:out, ficha, nota:v.nota.trim()};
+  if (base) D.unidades[D.unidades.indexOf(base)] = u; else D.unidades.push(u);
+  save(); afterChange(); $("frm").classList.add("hide"); editId=null;
+  toast(`Guardada la laguna ${codigo}`);
+});
+$("bCancel").addEventListener("click", () => { $("frm").classList.add("hide"); editId=null; });
+$("bDel").addEventListener("click", async () => {
+  const u = D.unidades.find(z=>z.id===editId); if (!u) return;
+  if (!(await ask(`¿Eliminar la laguna ${u.codigo} de este teléfono? Puedes deshacerlo con “Deshacer”.`))) return;
+  pushUndo(); D.unidades = D.unidades.filter(z=>z.id!==u.id); save(); afterChange(); $("frm").classList.add("hide"); editId=null; toast(`Eliminada la laguna ${u.codigo}`);
+});
+$("bUndo").addEventListener("click", () => { const t=undo.pop(); if (!t) return; D=JSON.parse(t); save(); afterChange(); $("bUndo").disabled=!undo.length; $("frm").classList.add("hide"); toast("Cambio deshecho"); });
+function afterChange(){ setOrigin(); if (sel && !D.unidades.some(u=>u.id===sel)) sel=null; near=near.filter(n=>D.unidades.some(u=>u.id===n.id)); refreshCodes(); renderList(); draw(); }
+
+// ---------- importar / exportar ----------
+function parseCSV(t){
+  const lines = t.replace(/\r/g,"").split("\n").filter(l=>l.trim());
+  if (!lines.length) return [];
+  const sep = (lines[0].split(";").length > lines[0].split(",").length) ? ";" : (lines[0].includes("\t")?"\t":",");
+  const split = l => { const r=[]; let c="", q=false; for (const ch of l){ if (ch==='"'){ q=!q; } else if (ch===sep && !q){ r.push(c); c=""; } else c+=ch; } r.push(c); return r.map(s=>s.trim()); };
+  const norm = h => h.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
+  const H = split(lines[0]).map(norm);
+  return lines.slice(1).map(l=>{ const c=split(l), o={}; H.forEach((h,i)=>o[h]=c[i]??""); return o; });
+}
+const pick = (o, ...ks) => { for (const k of ks) if (o[k]!==undefined && o[k]!=="") return o[k]; return ""; };
+function toISO(s){ s=String(s||"").trim(); if (!s) return ""; let m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s); if (m) return `${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`; m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/.exec(s); if (m) return `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`; return ""; }
+function getOrNew(codigo){ let u = D.unidades.find(z=>z.codigo.toLowerCase()===codigo.toLowerCase()); let nuevo=false; if (!u){ u={id:"u"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), codigo, sitio:"Hatchery Borbotón", clase:"laguna", tipo:"produccion", puntos:[], ficha:{}, nota:""}; D.unidades.push(u); nuevo=true; } return [u,nuevo]; }
+function doImport(t){
+  t = t.trim(); if (!t){ toast("No hay nada para importar"); return; }
+  pushUndo(); let upd=0, nue=0;
+  try {
+    if (t[0]==="{" || t[0]==="["){
+      const o = JSON.parse(t); const arr = Array.isArray(o) ? o : o.unidades;
+      if (!Array.isArray(arr)) throw new Error("JSON sin lista de unidades");
+      for (const r of arr){ if (!r || !r.codigo) continue; const [u,n]=getOrNew(String(r.codigo)); n?nue++:upd++;
+        Object.assign(u, {sitio:String(r.sitio??u.sitio), clase:["laguna","tanque","jaula"].includes(r.clase)?r.clase:u.clase, tipo:r.tipo==="reproductores"?"reproductores":(r.tipo==="produccion"?"produccion":u.tipo), nota:String(r.nota??u.nota)});
+        if (Array.isArray(r.puntos)) u.puntos = r.puntos.filter(p=>Array.isArray(p)&&p.length>=2&&!isNaN(+p[0])&&!isNaN(+p[1])).map(p=>[+p[0],+p[1]]);
+        if (r.ficha && typeof r.ficha==="object"){ const f=r.ficha; u.ficha={etapa:String(f.etapa??""),lote:String(f.lote??""),peces:num(f.peces),machos:num(f.machos),hembras:num(f.hembras),peso:num(f.peso),biomasa:num(f.biomasa),inicio:toISO(f.inicio),edad:num(f.edad),dias:num(f.dias),datosal:toISO(f.datosal)}; }
+      }
+    } else {
+      const rows = parseCSV(t); if (!rows.length) throw new Error("CSV vacío");
+      const h = Object.keys(rows[0]);
+      const code = r => String(pick(r,"laguna","codigo","unidad","jaula","tanque")).trim();
+      if (h.includes("lat") && (h.includes("lon")||h.includes("lng")||h.includes("long"))){
+        const g = {}; rows.forEach(r=>{ const c=code(r); if (!c) return; const la=num(r.lat), lo=num(pick(r,"lon","lng","long")); if (la===null||lo===null) return; (g[c]=g[c]||[]).push({n:num(pick(r,"esquina","punto","orden"))??999, p:[la,lo]}); });
+        for (const [c,list] of Object.entries(g)){ const [u,n]=getOrNew(c); n?nue++:upd++; u.puntos = list.sort((a,b)=>a.n-b.n).map(o=>o.p); }
+      } else {
+        for (const r of rows){ const c=code(r); if (!c) continue; const [u,n]=getOrNew(c); n?nue++:upd++;
+          const f = u.ficha = u.ficha||{};
+          const set=(k,v)=>{ if (v!==""&&v!==null&&v!==undefined) f[k]=v; };
+          set("etapa", pick(r,"etapa")); set("lote", pick(r,"lote","codigo_de_lote")); set("peces", num(pick(r,"peces","numero_de_peces"))); set("peso", num(pick(r,"peso_medio_g","peso_medio","peso"))); set("biomasa", num(pick(r,"biomasa_kg","biomasa")));
+          set("inicio", toISO(pick(r,"fecha_inicio","inicio"))); set("edad", num(pick(r,"edad_dias","edad"))); set("dias", num(pick(r,"dias_en_tanque","dias")));
+          set("machos", num(pick(r,"machos"))); set("hembras", num(pick(r,"hembras"))); set("datosal", toISO(pick(r,"datos_al","fecha_datos")));
+          const tp = pick(r,"tipo").toLowerCase(); if (tp.startsWith("rep")) u.tipo="reproductores"; else if (tp.startsWith("prod")) u.tipo="produccion";
+          const cl = pick(r,"clase").toLowerCase(); if (["laguna","tanque","jaula"].includes(cl)) u.clase=cl;
+          const st = pick(r,"sitio"); if (st) u.sitio=st;
+        }
+      }
+    }
+  } catch(e){ D = JSON.parse(undo.pop()); $("bUndo").disabled=!undo.length; toast("No pude leerlo: "+e.message); return; }
+  save(); afterChange(); fitAll(); toast(`Importado: ${upd} actualizadas, ${nue} nuevas`); $("impTxt").value="";
+}
+$("bImp").addEventListener("click", () => doImport($("impTxt").value));
+$("fileIn").addEventListener("change", async e => { const f=e.target.files[0]; if (!f) return; $("impTxt").value = await f.text(); e.target.value=""; toast("Archivo cargado. Toca Importar."); });
+const csvCell = v => { const s=String(v??""); return /[",;\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s; };
+const exJSON = () => JSON.stringify({version:1, exportado: new Date().toLocaleString("es-HN"), unidades:D.unidades}, null, 1);
+const exPts = () => "laguna,esquina,lat,lon\n" + D.unidades.flatMap(u=>(u.puntos||[]).map((p,i)=>[u.codigo,i+1,p[0],p[1]].map(csvCell).join(","))).join("\n");
+const exDat = () => "laguna,sitio,clase,tipo,etapa,lote,peces,machos,hembras,peso_medio_g,biomasa_kg,fecha_inicio,edad_dias,dias_en_tanque,datos_al,area_m2,nota\n" + D.unidades.map(u=>{ const f=u.ficha||{}; return [u.codigo,u.sitio,u.clase,u.tipo,f.etapa,f.lote,f.peces,f.machos,f.hembras,f.peso,f.biomasa,f.inicio,f.edad,f.dias,f.datosal,Math.round(areaM2(u.puntos)),u.nota].map(csvCell).join(","); }).join("\n");
+function copyOut(text, what){ $("exTxt").value = text; const ok=()=>toast(`${what} copiado`); try { navigator.clipboard.writeText(text).then(ok, ()=>{ $("exTxt").select(); toast("Selecciona el texto de abajo y cópialo"); }); } catch(e){ $("exTxt").select(); toast("Selecciona el texto de abajo y cópialo"); } }
+$("bExJson").addEventListener("click", () => copyOut(exJSON(), "Respaldo JSON"));
+$("bExPts").addEventListener("click", () => copyOut(exPts(), "CSV de puntos"));
+$("bExDat").addEventListener("click", () => copyOut(exDat(), "CSV de datos"));
+$("bReset").addEventListener("click", async () => { if (!(await ask(SEED.unidades.length ? "¿Volver a las 5 lagunas del piloto? Se borran los cambios de este teléfono; puedes deshacerlo con “Deshacer”." : "¿Borrar todas las lagunas de este teléfono? Puedes deshacerlo con “Deshacer”."))) return; pushUndo(); D=JSON.parse(JSON.stringify(SEED)); save(); afterChange(); fitAll(); toast(SEED.unidades.length ? "Datos del piloto restaurados" : "Lagunas borradas"); });
+let dl = null;
+$("bDown").addEventListener("click", () => { if (!dl) return; const d=new Date(); const n=`mapa_lagunas_${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.json`; dl.save({filename:n, data:exJSON()}).then(()=>toast("Respaldo descargado"), ()=>toast("No se descargó. Usa Copiar respaldo JSON.")); });
+
+// ---------- botones ----------
+$("bGps").addEventListener("click", gps);
+$("bMark").addEventListener("click", () => setMark(!markMode));
+$("bFit").addEventListener("click", fitAll);
+$("bIn").addEventListener("click", () => zoomAt(1/1.5));
+$("bOut").addEventListener("click", () => zoomAt(1.5));
+$("bEd").addEventListener("click", openEd);
+$("bEmpty").addEventListener("click", () => { openEd(); $("impTxt").scrollIntoView?.({block:"center"}); });
+if (!SEED.unidades.length) $("bReset").textContent = "Borrar todas las lagunas de este teléfono";
+$("bEdClose").addEventListener("click", closeEd);
+const ro = new ResizeObserver(() => draw()); ro.observe(svg);
+addEventListener("claude:export", e => e.detail.setRows("#edlist", D.unidades.map(u=>{ const f=u.ficha||{}; return {"Código":u.codigo,"Tipo":u.tipo,"Etapa":f.etapa||"","Lote":f.lote||"","Peces":f.peces??"","Peso medio (g)":f.peso??"","Biomasa (kg)":f.biomasa??"","Fecha de inicio":f.inicio||"","Edad (días)":f.edad??"","Días en tanque":f.dias??"","Área (m²)":Math.round(areaM2(u.puntos)),"Puntos":ptsToText(u.puntos).replace(/\n/g," | ")}; })));
+
+// ---------- arranque ----------
+function start(h){
+  setOrigin(); refreshCodes(); fitAll(); draw();
+  if (h && h.edOpen){ openEd(); if (h.form){ editUnit(h.editId||null); F.forEach(n=>{ if (h.form[n]!==undefined) $("f-"+n).value=h.form[n]; }); repVis(); preview(); } }
+  if (h && h.sel && D.unidades.some(u=>u.id===h.sel)) openFicha(h.sel);
+}
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({sel, edOpen:$("ed").classList.contains("open"), editId, form: $("frm").classList.contains("hide") ? null : Object.fromEntries(F.map(n=>[n,$("f-"+n).value]))}));
+if (hot?.ready) hot.ready(d => start(d||{})); else start(hot?.data ?? {});
+window.claude?.use?.("downloads").then(x => { if (x){ dl=x; $("bDown").classList.remove("hide"); } }).catch(()=>{});
+}
+</script>
+<script>
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+try { navigator.storage?.persist?.(); } catch(e) {}
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Los datos de las lagunas no se suben: este repositorio y el sitio son públicos
+datos/
+*.csv
+*.json
+*.xlsx
